@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanternfall — a card duel on the Sunken Stair</title>
+<style>
+  :root{
+    --ink:#eaf2f0; --dim:#9db8b4; --gold:#f4c95d; --amber:#e08a3c; --teal:#2dd4bf;
+    --deep:#06121e; --panel:rgba(10,28,42,.82); --line:rgba(148,210,200,.28);
+    --red:#fb7185; --card:#f6ecd7; --cardink:#21303a;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:Georgia,'Iowan Old Style','Times New Roman',serif; color:var(--ink);
+    background:
+      radial-gradient(1100px 520px at 50% -12%, rgba(244,201,93,.20), transparent 60%),
+      radial-gradient(900px 700px at 85% 115%, rgba(45,212,191,.16), transparent 60%),
+      radial-gradient(700px 500px at 8% 100%, rgba(56,120,180,.18), transparent 60%),
+      linear-gradient(180deg,#0a1d30 0%,#06121e 55%,#030b14 100%);
+    overflow:hidden; user-select:none;
+  }
+  #sea{position:fixed; inset:0; pointer-events:none; opacity:.55}
+  #app{position:relative; height:100vh; max-width:1240px; margin:0 auto; padding:10px 18px 12px;
+       display:flex; flex-direction:column; gap:8px}
+  .hidden{display:none !important}
+
+  /* ---------- top / bottom bars ---------- */
+  .bar{display:flex; align-items:center; gap:14px; background:var(--panel);
+       border:1px solid var(--line); border-radius:14px; padding:7px 16px;
+       box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06)}
+  .who{font-size:19px; letter-spacing:.04em; white-space:nowrap}
+  .who small{display:block; font-size:11px; color:var(--dim); letter-spacing:.14em; text-transform:uppercase}
+  .hull{font-size:22px; color:var(--gold); white-space:nowrap}
+  .hull b{font-size:27px}
+  .hullbar{flex:0 0 170px; height:10px; border-radius:6px; background:rgba(255,255,255,.10);
+           border:1px solid var(--line); overflow:hidden}
+  .hullbar i{display:block; height:100%; background:linear-gradient(90deg,var(--amber),var(--gold));
+             transition:width .6s ease}
+  .hullbar.foe i{background:linear-gradient(90deg,#e11d48,var(--red))}
+  .oil{font-size:16px; color:var(--teal); letter-spacing:.18em; white-space:nowrap}
+  .oil .spent{opacity:.25}
+  .spacer{flex:1}
+  .roundbox{text-align:center; min-width:150px}
+  .roundbox .r{font-size:15px; letter-spacing:.22em; text-transform:uppercase; color:var(--gold)}
+  .roundbox .t{font-size:12.5px; color:var(--dim); font-style:italic}
+  button{white-space:nowrap; font-family:inherit; cursor:pointer; border-radius:10px; border:1px solid rgba(244,201,93,.55);
+         background:linear-gradient(180deg,#8a5a1d,#6b4213); color:#fff7e0; padding:9px 20px;
+         font-size:16px; letter-spacing:.06em; box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  button:hover{filter:brightness(1.18)} button:disabled{opacity:.45; cursor:default; filter:none}
+  button.ghost{background:rgba(255,255,255,.06); border-color:var(--line); color:var(--ink); padding:7px 14px; font-size:13.5px}
+
+  /* ---------- message ribbon ---------- */
+  #ribbon{min-height:30px; display:flex; align-items:center; justify-content:center; text-align:center;
+          font-size:17.5px; font-style:italic; color:#ffe9b0; text-shadow:0 2px 10px rgba(0,0,0,.8); padding:0 12px}
+
+  /* ---------- lanes ---------- */
+  #table{flex:1; display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; min-height:0}
+  .lane{position:relative; border:1px solid var(--line); border-radius:16px; overflow:hidden;
+        background:linear-gradient(180deg, rgba(16,42,64,.55), rgba(6,20,34,.75));
+        display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+        padding:10px 6px 12px; transition:border-color .25s, box-shadow .25s}
+  .lane .lanename{font-size:12px; letter-spacing:.3em; text-transform:uppercase; color:var(--dim); z-index:2}
+  .lane.flooded{border-color:rgba(45,212,191,.75); box-shadow:inset 0 -46px 60px rgba(45,212,191,.20), 0 0 22px rgba(45,212,191,.18)}
+  .lane.flooded .lanename{color:var(--teal)}
+  .lane .water{position:absolute; left:0; right:0; bottom:0; height:0; z-index:0;
+        background:linear-gradient(180deg, rgba(45,212,191,.30), rgba(13,90,110,.45));
+        transition:height 1s ease}
+  .lane.flooded .water{height:38%}
+  .lane.targetable{cursor:pointer; border-color:var(--gold); box-shadow:0 0 0 2px rgba(244,201,93,.5), 0 0 26px rgba(244,201,93,.25)}
+  .lane.targetable:hover{background:linear-gradient(180deg, rgba(60,52,20,.6), rgba(20,26,20,.8))}
+  .slot{min-height:158px; display:flex; align-items:center; justify-content:center; z-index:2; width:100%}
+  .emptyslot{width:104px; height:146px; border:1.5px dashed rgba(157,184,180,.35); border-radius:12px;
+             display:flex; align-items:center; justify-content:center; color:rgba(157,184,180,.55);
+             font-size:26px; font-style:italic}
+  .vs{font-size:13px; letter-spacing:.34em; color:var(--dim); z-index:2}
+
+  /* ---------- cards ---------- */
+  .card{position:relative; width:128px; height:178px; border-radius:13px; color:var(--cardink);
+        background:linear-gradient(165deg,#fdf6e3 0%,var(--card) 55%,#e8d9b8 100%);
+        border:2px solid #b99b5f; box-shadow:0 12px 26px rgba(0,0,0,.55), inset 0 0 0 3px rgba(185,155,95,.25);
+        padding:7px 8px 6px; display:flex; flex-direction:column; flex:0 0 auto}
+  .card.foe{background:linear-gradient(165deg,#f3e2e2 0%,#e9d3cf 55%,#d9b8b2 100%); border-color:#9b5f6b;
+             box-shadow:0 12px 26px rgba(0,0,0,.55), inset 0 0 0 3px rgba(155,95,107,.25)}
+  .card .cost{position:absolute; top:-9px; left:-9px; width:32px; height:32px; border-radius:50%;
+        background:radial-gradient(circle at 35% 30%, #7ff0dd, #0d9488 70%); color:#04241f;
+        font-weight:bold; font-size:18px; display:flex; align-items:center; justify-content:center;
+        border:2px solid #d9fff7; box-shadow:0 3px 9px rgba(0,0,0,.5); z-index:3}
+  .card .suit{position:absolute; top:5px; right:8px; font-size:17px}
+  .card .name{font-size:14px; font-weight:bold; line-height:1.12; padding:1px 18px 0 24px; min-height:33px}
+  .card .art{height:62px; border-radius:8px; margin:3px 0 5px; display:flex; align-items:center;
+        justify-content:center; font-size:40px; color:rgba(255,255,255,.92);
+        text-shadow:0 3px 10px rgba(0,0,0,.55); border:1px solid rgba(0,0,0,.25)}
+  .card .text{font-size:11.5px; line-height:1.28; font-style:italic; flex:1}
+  .card .stats{display:flex; justify-content:space-between; align-items:flex-end}
+  .card .atk,.card .hp{font-size:21px; font-weight:bold; line-height:1}
+  .card .atk{color:#b45309}.card .hp{color:#be123c}
+  .card .atk small,.card .hp small{display:block; font-size:8.5px; letter-spacing:.16em; color:#6b5a3e; font-weight:normal}
+  .card .hp.hurt{color:#e11d48; text-shadow:0 0 8px rgba(225,29,72,.5)}
+  .card .kw{font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:#7c6428; text-align:center}
+  @keyframes deal{from{transform:translateY(46px) rotate(-4deg); opacity:0} to{transform:none; opacity:1}}
+  @keyframes lungeUp{0%{transform:none} 35%{transform:translateY(-34px) scale(1.06)} 100%{transform:none}}
+  @keyframes lungeDown{0%{transform:none} 35%{transform:translateY(34px) scale(1.06)} 100%{transform:none}}
+  @keyframes shake{0%,100%{transform:none} 25%{transform:translateX(-6px)} 60%{transform:translateX(6px)}}
+  @keyframes sink{to{transform:translateY(52px) rotate(7deg); opacity:0}}
+  .card.dealt{animation:deal .45s ease both}
+  .card.lunge-up{animation:lungeUp .55s ease}
+  .card.lunge-down{animation:lungeDown .55s ease}
+  .card.hit{animation:shake .45s ease}
+  .card.dying{animation:sink .7s ease both}
+  .floatdmg{position:absolute; z-index:9; font-size:30px; font-weight:bold; color:#fda4af;
+            text-shadow:0 2px 8px #000; pointer-events:none; animation:floatUp 1.05s ease both}
+  @keyframes floatUp{from{opacity:0; transform:translateY(8px)} 25%{opacity:1} to{opacity:0; transform:translateY(-46px)}}
+
+  /* ---------- hand ---------- */
+  #hand{display:flex; justify-content:center; align-items:flex-end; gap:12px; min-height:196px; padding-top:6px}
+  #hand .card{cursor:pointer; transition:transform .18s ease, box-shadow .18s ease}
+  #hand .card:hover{transform:translateY(-16px) rotate(-1deg)}
+  #hand .card.selected{transform:translateY(-26px); box-shadow:0 0 0 3px var(--gold), 0 22px 36px rgba(0,0,0,.6)}
+  #hand .card.unaffordable{filter:grayscale(.75) brightness(.72); cursor:not-allowed}
+  #hand .card .key{position:absolute; bottom:-11px; left:50%; transform:translateX(-50%);
+        background:#10283c; color:var(--gold); border:1px solid var(--line); border-radius:6px;
+        font-size:11px; padding:1px 7px; z-index:3}
+  #foehand{display:flex; gap:6px; align-items:center}
+  .cardback{width:34px; height:48px; border-radius:6px; border:1.5px solid #9b5f6b;
+        background:repeating-linear-gradient(45deg,#3b1220 0 6px,#571c30 6px 12px);
+        display:flex; align-items:center; justify-content:center; color:#fda4af; font-size:17px;
+        box-shadow:0 5px 12px rgba(0,0,0,.5)}
+  .deckcount{font-size:13px; color:var(--dim); white-space:nowrap}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+        background:radial-gradient(900px 560px at 50% 38%, rgba(20,50,76,.88), rgba(2,8,16,.96));
+        backdrop-filter:blur(2px)}
+  .panel{max-width:780px; width:92%; text-align:center; padding:38px 48px 34px; border-radius:22px;
+        background:linear-gradient(180deg, rgba(16,42,64,.92), rgba(6,20,34,.95));
+        border:1px solid rgba(244,201,93,.4); box-shadow:0 30px 80px rgba(0,0,0,.7)}
+  .panel .glyph{font-size:54px; color:var(--gold); text-shadow:0 0 34px rgba(244,201,93,.75)}
+  .panel h1{font-size:64px; letter-spacing:.14em; font-weight:normal; color:#fff3d6;
+        text-shadow:0 0 40px rgba(244,201,93,.45); margin:2px 0 0}
+  .panel h2{font-size:17px; font-weight:normal; font-style:italic; color:var(--dim); letter-spacing:.06em}
+  .panel p{font-size:16.5px; line-height:1.55; color:var(--ink); margin:16px auto 0; max-width:640px}
+  .panel .rules{display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin:22px 0 6px; text-align:left}
+  .panel .rules div{background:rgba(255,255,255,.05); border:1px solid var(--line); border-radius:12px; padding:11px 13px;
+        font-size:13.5px; line-height:1.45; color:#cfe3de}
+  .panel .rules b{color:var(--gold); display:block; font-size:12px; letter-spacing:.18em; text-transform:uppercase; margin-bottom:4px}
+  .panel .big{font-size:20px; padding:13px 42px; margin-top:22px; border-radius:13px}
+  .panel .keys{margin-top:14px; font-size:12.5px; color:var(--dim); letter-spacing:.04em}
+  .panel .finalscore{font-size:21px; color:var(--gold); margin-top:12px}
+  #status{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+  @media (max-height:820px){ .card{width:116px;height:162px} .card .art{height:50px;font-size:34px}
+    #hand{min-height:178px} .slot{min-height:142px} .panel h1{font-size:50px} }
+</style>
+</head>
+<body>
+<canvas id="sea" aria-hidden="true"></canvas>
+<div id="app" class="hidden">
+  <div class="bar" id="foebar"></div>
+  <div id="ribbon" aria-live="polite"></div>
+  <div id="table"></div>
+  <div id="hand"></div>
+  <div class="bar" id="youbar"></div>
+</div>
+
+<div class="overlay" id="title">
+  <div class="panel">
+    <div class="glyph">✦</div>
+    <h1>LANTERNFALL</h1>
+    <h2>a card duel on the Sunken Stair</h2>
+    <p>The lighthouse drowned a hundred years ago, but its lamp still burns under the sea —
+       and every night <b style="color:#fda4af">Marrow, Keeper of the Undertow</b>, climbs the
+       flooded stair to snuff it. You are the last lamplighter. Hold the light with cards.</p>
+    <div class="rules">
+      <div><b>✦ Three lanes</b>Play creatures into the Stair, the Gallery and the Lamp Room. Each round they clash lane against lane; an unguarded creature strikes the hull.</div>
+      <div><b>≈ The tide rises</b>Every round the sea floods one lane — creatures there strike for +1. Oil (your mana) grows by one each round, up to ten.</div>
+      <div><b>☾ Sink the hull</b>Both hulls hold 20. Reduce Marrow's to nothing before the undertow takes yours. Beware her drowning tricks.</div>
+    </div>
+    <button class="big" id="startbtn">Light the lamp — begin the duel</button>
+    <div class="keys">Mouse: click a card, then a lane &nbsp;·&nbsp; Keys: 1–7 pick a card, Q / W / E choose a lane, Space ends your turn, M mutes</div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endscreen">
+  <div class="panel">
+    <div class="glyph" id="endglyph">✦</div>
+    <h1 id="endtitle" style="font-size:52px">THE LAMP HOLDS</h1>
+    <h2 id="endsub"></h2>
+    <p id="endtext"></p>
+    <div class="finalscore" id="endscore"></div>
+    <button class="big" id="againbtn">Climb the stair again</button>
+    <div class="keys">Press Enter to play again</div>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

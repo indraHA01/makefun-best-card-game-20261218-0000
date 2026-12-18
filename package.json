@@ -1,0 +1,1 @@
+{"description":"Lanternfall — an original card duel on the Sunken Stair, built for make.fun","license":"MIT","name":"lanternfall","private":true,"scripts":{"handin":"node main.ts","serve":"node serve.ts"},"type":"module"}
